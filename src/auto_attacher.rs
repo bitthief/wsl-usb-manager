@@ -164,6 +164,9 @@ impl AutoAttacher {
             .as_ref()
             .ok_or("The device does not have a bus ID.".to_string())?;
 
+        // Refused before usbipd's policy is touched while an owner engine is enabled (owner.rs)
+        crate::owner::guard_port()?;
+
         let new_profile = Profile::Port {
             bus_id: bus_id.clone(),
         };
@@ -309,7 +312,17 @@ impl AutoAttacher {
         };
 
         for profile in persisted_profiles {
-            let _ = attacher.activate_profile(profile);
+            // A profile that cannot start (refused by the owner guard, or failing) stays listed with its error and
+            // stays in storage, instead of being dropped and erased by the next save
+            if let Err(err) = attacher.activate_profile(profile.clone()) {
+                attacher.shared.lock().unwrap().profiles.insert(
+                    profile,
+                    ProfileData {
+                        process: None,
+                        last_error: Some(err),
+                    },
+                );
+            }
         }
 
         attacher

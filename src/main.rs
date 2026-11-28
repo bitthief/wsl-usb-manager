@@ -4,6 +4,7 @@
 mod args;
 mod auto_attacher;
 mod gui;
+mod owner;
 mod usbipd;
 mod win_utils;
 
@@ -24,6 +25,8 @@ fn main() -> ExitCode {
         Err(code) => return code,
     };
 
+    owner::init(args.owner_dir.clone(), args.owner_vid.clone());
+
     // Ensure that only one instance of the application is running
     if !win_utils::acquire_single_instance_lock() {
         gui::show_multiple_instance_warning();
@@ -38,7 +41,7 @@ fn main() -> ExitCode {
         }
 
         Some(version) => {
-            if !(version.major >= 4 && version.minor >= 2) {
+            if (version.major, version.minor) < (4, 2) {
                 gui::show_usbipd_unsupported_version_error();
                 return ExitCode::FAILURE;
             }

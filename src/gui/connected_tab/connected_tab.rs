@@ -149,9 +149,11 @@ impl ConnectedTab {
                 self.attach_detach_button.set_text("Attach");
             }
 
-            self.auto_attach_button.set_enabled(true);
-            self.bind_unbind_button.set_enabled(true);
-            self.attach_detach_button.set_enabled(true);
+            // A device that an owner engine hands out is not this tool's to bind or attach (owner.rs)
+            let free = !crate::owner::is_managed(device.instance_id.as_deref());
+            self.auto_attach_button.set_enabled(free);
+            self.bind_unbind_button.set_enabled(free);
+            self.attach_detach_button.set_enabled(free);
         } else {
             self.attach_detach_button.set_text("Attach");
             self.bind_unbind_button.set_text("Bind");
@@ -171,14 +173,15 @@ impl ConnectedTab {
         let devices = self.connected_devices.borrow();
         let device = devices.get(selected_index).unwrap();
 
+        let free = !crate::owner::is_managed(device.instance_id.as_deref());
         let is_attached = device.is_attached();
-        self.menu_attach.set_enabled(!is_attached);
-        self.menu_detach.set_enabled(is_attached);
+        self.menu_attach.set_enabled(free && !is_attached);
+        self.menu_detach.set_enabled(free && is_attached);
 
         let is_bound = device.is_bound();
-        self.menu_bind.set_enabled(!is_bound);
-        self.menu_bind_force.set_enabled(!is_bound);
-        self.menu_unbind.set_enabled(is_bound);
+        self.menu_bind.set_enabled(free && !is_bound);
+        self.menu_bind_force.set_enabled(free && !is_bound);
+        self.menu_unbind.set_enabled(free && is_bound);
 
         // Show the UAC shield icon on menu items that require admin privileges
         let bitmap = if !is_bound {

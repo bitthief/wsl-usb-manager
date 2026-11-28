@@ -29,6 +29,26 @@ Manage connecting USB devices to WSL with an intuitive UI.
     - Small binary size (less than 1 MB)
 
 
+## Owner menu (this fork)
+
+For a machine where an external engine (a service running as SYSTEM) decides which client - a VM, a sandbox, the host
+itself - holds a device such as a security key, start the tool with:
+
+```
+wsl-usb-manager.exe --minimized --owner-dir <folder> [--owner-vid 1050]
+```
+
+The tray menu then gets an **Owner** entry: `auto`, `host` and every client listed in `<folder>\usbip-clients.json`
+(a client whose backend is `none` is shown but cannot be chosen). Choosing one rewrites `<folder>\usbip-owner.json`
+in place - the file must exist and the account needs write access to it; the tool never creates it. Below the choices the
+menu shows what the engine reports in `<folder>\usbip-status.json`: the requested and applied owner, the route, any
+error, a pending request, a stale status (not rewritten for 150 s) and who is attached. The check mark is the request;
+what the engine has applied is the `Applied` line.
+
+While `--owner-dir` is given, devices of that vendor (`--owner-vid`, default `1050`) are the engine's (`--owner-dir` takes an absolute path): this tool's own
+bind, unbind, attach, detach and auto-attach are disabled for them, and auto-attach by port is off (it would take the
+device when plugged into that port). Without `--owner-dir` the tool behaves as upstream.
+
 ## Installation
 
 > [!IMPORTANT]  

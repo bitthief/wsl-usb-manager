@@ -133,6 +133,7 @@ impl UsbDevice {
 
     /// Binds the device. Asks for admin privileges if necessary.
     pub fn bind(&self, force: bool) -> Result<(), String> {
+        crate::owner::guard_device(self.instance_id.as_deref())?;
         let bus_id = self
             .bus_id
             .as_deref()
@@ -155,6 +156,7 @@ impl UsbDevice {
 
     /// Unbinds the device. Asks for admin privileges if necessary.
     pub fn unbind(&self) -> Result<(), String> {
+        crate::owner::guard_device(self.instance_id.as_deref())?;
         let guid = self
             .persisted_guid
             .as_deref()
@@ -173,6 +175,7 @@ impl UsbDevice {
 
     /// Attaches the device. Binds the device if necessary.
     pub fn attach(&self) -> Result<(), String> {
+        crate::owner::guard_device(self.instance_id.as_deref())?;
         let bus_id = self
             .bus_id
             .as_deref()
@@ -188,6 +191,7 @@ impl UsbDevice {
 
     /// Detaches the device.
     pub fn detach(&self) -> Result<(), String> {
+        crate::owner::guard_device(self.instance_id.as_deref())?;
         let bus_id = self
             .bus_id
             .as_deref()
@@ -254,6 +258,7 @@ pub fn list_devices() -> Vec<UsbDevice> {
 ///
 /// The device **must** be bound before auto-attaching it, otherwise the process will fail and exit.
 pub fn auto_attach_device(hw_id: &str) -> Result<std::process::Child, String> {
+    crate::owner::guard_hwid(hw_id)?;
     Command::new(USBIPD_EXE)
         .args(["attach", "--wsl", "--auto-attach", "--hardware-id", hw_id])
         .creation_flags(CREATE_NO_WINDOW)
@@ -266,6 +271,7 @@ pub fn auto_attach_device(hw_id: &str) -> Result<std::process::Child, String> {
 ///
 /// The device **must** be bound before auto-attaching it, otherwise the process will fail and exit.
 pub fn auto_attach_port(bus_id: &str) -> Result<std::process::Child, String> {
+    crate::owner::guard_port()?;
     Command::new(USBIPD_EXE)
         .args(["attach", "--wsl", "--auto-attach", "--busid", bus_id])
         .creation_flags(CREATE_NO_WINDOW)

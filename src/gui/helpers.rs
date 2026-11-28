@@ -1,13 +1,35 @@
 use std::borrow::Cow;
 
+/// Shortens `s` to at most `max_len` characters by replacing its middle with "...". Counts characters, not bytes, so a
+/// non-ASCII device name or status line never splits inside a character.
 pub fn ellipsize_middle(s: &'_ str, max_len: usize) -> Cow<'_, str> {
-    if s.len() <= max_len {
+    let count = s.chars().count();
+    if count <= max_len {
         Cow::Borrowed(s)
     } else {
-        let part_len = (max_len - 3) / 2;
-        let start_part = &s[..part_len].trim_end();
-        let end_part = &s[s.len() - part_len..].trim_start();
+        let part_len = max_len.saturating_sub(3) / 2;
+        let start_part: String = s.chars().take(part_len).collect();
+        let end_part: String = s.chars().skip(count - part_len).collect();
 
-        Cow::Owned(format!("{}...{}", start_part, end_part))
+        Cow::Owned(format!(
+            "{}...{}",
+            start_part.trim_end(),
+            end_part.trim_start()
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ellipsize_middle;
+
+    #[test]
+    fn ellipsize_counts_characters() {
+        assert_eq!(ellipsize_middle("short", 30), "short");
+        assert_eq!(ellipsize_middle("abcdefghijkl", 9), "abc...jkl");
+        let s = "Ünïcödé dévîcé – ä vërÿ löng nämé wïth àccénts";
+        let out = ellipsize_middle(s, 20);
+        assert!(out.chars().count() <= 20, "{out}");
+        assert!(out.contains("..."));
     }
 }

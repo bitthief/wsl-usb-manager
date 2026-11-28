@@ -80,6 +80,9 @@ impl AutoAttachWindow {
             .set_check_state(radio_state!(mode == Some(AutoAttachMode::Device)));
         self.port_button
             .set_check_state(radio_state!(mode == Some(AutoAttachMode::Port)));
+        // Auto-attach by port is off while an owner engine is enabled (owner.rs)
+        self.port_button
+            .set_enabled(crate::owner::config().is_none());
 
         if !self.device.is_bound() || mode == Some(AutoAttachMode::Port) {
             self.ok_button.set_bitmap(Some(&RESOURCES.shield_bitmap));
@@ -196,6 +199,9 @@ impl AutoAttachWindow {
             .parent(&data.window)
             .text(&format!("Port: {}", bus_id))
             .build(&mut data.port_button)?;
+        // Off from the start while an owner engine is enabled (owner.rs), not only after the first click
+        data.port_button
+            .set_enabled(crate::owner::config().is_none());
 
         nwg::Frame::builder()
             .flags(nwg::FrameFlags::VISIBLE)
