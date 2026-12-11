@@ -49,10 +49,14 @@ While `--owner-dir` is given, devices of that vendor (`--owner-vid`, default `10
 bind, unbind, attach, detach and auto-attach are disabled for them, and auto-attach by port is off (it would take the
 device when plugged into that port). Without `--owner-dir` the tool behaves as upstream.
 
-Unelevated (Medium integrity, as from a Startup shortcut) nothing is greyed out for that reason: the Owner choices write
-the owner file without elevation, and bind, unbind and attaching an unbound device run one elevated `usbipd` call each
-(a UAC prompt, marked with the shield) while the tray stays unelevated; attach and detach of a bound device need no prompt.
-Cancelling the prompt changes nothing. Started elevated, the tool runs `usbipd` directly, as before.
+Unelevated (Medium integrity, as from a Startup shortcut) no action is disabled for that reason: the Owner choices write
+the owner file without elevation, and each action that needs administrator rights runs one elevated `usbipd` call (a
+UAC prompt, marked with the shield) while the tray stays unelevated - Bind, Unbind, Attach of an unbound device, Delete
+in the Persisted tab, and adding or removing an auto-attach profile by port (its AutoBind policy) or by device for an
+unbound device. Attach and detach of a bound device need no prompt. Cancelling a prompt changes nothing (if it was the
+cleanup of a failed port profile, the message names the AutoBind policy left in place). Started elevated, the tool runs
+`usbipd` directly, as before. Either way only usbipd-win's own `usbipd.exe` under Program Files is run, never a
+`usbipd` found in the current folder or PATH.
 
 ## Installation
 

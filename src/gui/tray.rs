@@ -14,10 +14,8 @@ use crate::{
         RESOURCES, helpers,
         main_window::{MainWindow, MainWindowUi},
     },
-    menu_state::{self, DeviceFacts},
-    owner,
+    menu_state, owner,
     usbipd::{self, UsbDevice},
-    win_utils,
 };
 
 #[derive(Default)]
@@ -106,14 +104,7 @@ impl Tray {
                 description.to_string()
             };
             // Enabled at Medium integrity too: attach and detach of a bound device need no rights (menu_state.rs)
-            let item = menu_state::tray_device_item(
-                win_utils::is_elevated(),
-                DeviceFacts {
-                    bound: true,
-                    attached: device.is_attached(),
-                    managed,
-                },
-            );
+            let item = menu_state::tray_device_item(managed);
             let menu_item = self
                 .new_menu_item(
                     menu_tray.handle,
@@ -151,8 +142,7 @@ impl Tray {
             for choice in owner::choices(&clients) {
                 let checked = requested.checked() == Some(choice.name.as_str());
                 // The owner file is written without elevation: a choice with a route is enabled at Medium integrity
-                let state =
-                    menu_state::owner_choice_item(win_utils::is_elevated(), choice.selectable);
+                let state = menu_state::owner_choice_item(choice.selectable);
                 let item = self
                     .new_menu_item(owner_menu.handle, &choice.label, !state.enabled, checked)
                     .unwrap();

@@ -72,17 +72,18 @@ pub fn device_actions(elevated: bool, device: Option<DeviceFacts>) -> DeviceActi
 }
 
 /// A device line in the tray menu (bound devices only): toggles attach and detach.
-pub fn tray_device_item(elevated: bool, device: DeviceFacts) -> Item {
-    let _ = elevated; // attach --wsl and detach of a bound device need no rights
+/// It takes no elevation: attach --wsl and detach of a bound device need no rights, so the item is the same at
+/// Medium and High; only a device the owner engine hands out is off.
+pub fn tray_device_item(managed: bool) -> Item {
     Item {
-        enabled: !device.managed,
+        enabled: !managed,
         shield: false,
     }
 }
 
-/// A choice in the tray's Owner menu: enabled when the client has a route, whatever the elevation.
-pub fn owner_choice_item(elevated: bool, selectable: bool) -> Item {
-    let _ = elevated; // the owner file is written without elevation
+/// A choice in the tray's Owner menu: enabled when the client has a route. It takes no elevation: the owner file is
+/// written without it, so the item is the same at Medium and High.
+pub fn owner_choice_item(selectable: bool) -> Item {
     Item {
         enabled: selectable,
         shield: false,
@@ -193,8 +194,7 @@ mod tests {
                 ] {
                     assert_eq!(i, OFF);
                 }
-                let d = dev(bound, attached, true).unwrap();
-                assert!(!tray_device_item(elevated, d).enabled);
+                assert!(!tray_device_item(true).enabled);
             }
         }
     }
@@ -207,28 +207,12 @@ mod tests {
 
     #[test]
     fn tray_and_owner_items_enabled_at_medium() {
-        let free = DeviceFacts {
-            bound: true,
-            attached: false,
-            managed: false,
-        };
-        assert_eq!(tray_device_item(MEDIUM, free), on(false));
-        assert_eq!(
-            tray_device_item(
-                MEDIUM,
-                DeviceFacts {
-                    attached: true,
-                    ..free
-                }
-            ),
-            on(false)
-        );
-        assert_eq!(tray_device_item(HIGH, free), on(false));
-        // owner: auto, host and routed clients enabled at Medium and High; a client without a route is not
-        for elevated in [MEDIUM, HIGH] {
-            assert_eq!(owner_choice_item(elevated, true), on(false));
-            assert_eq!(owner_choice_item(elevated, false), OFF);
-        }
+        // the tray's toggle and the owner choices take no elevation at all, so Medium cannot grey them
+        assert_eq!(tray_device_item(false), on(false));
+        assert_eq!(tray_device_item(true), OFF);
+        // owner: auto, host and routed clients enabled; a client without a route is not
+        assert_eq!(owner_choice_item(true), on(false));
+        assert_eq!(owner_choice_item(false), OFF);
     }
 
     #[test]
@@ -240,7 +224,7 @@ mod tests {
             .unwrap();
         let enabled: Vec<(String, bool)> = crate::owner::choices(&clients)
             .into_iter()
-            .map(|c| (c.name, owner_choice_item(MEDIUM, c.selectable).enabled))
+            .map(|c| (c.name, owner_choice_item(c.selectable).enabled))
             .collect();
         assert_eq!(
             enabled,
