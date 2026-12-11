@@ -1,5 +1,16 @@
 use std::borrow::Cow;
 
+use native_windows_gui as nwg;
+
+/// Shows a command's error: a cancelled UAC prompt as a plain message (nothing was changed), anything else as an error.
+pub fn show_command_error<P: Into<nwg::ControlHandle>>(parent: P, title: &str, err: &str) {
+    if crate::usbipd::is_cancelled(err) {
+        nwg::modal_info_message(parent, "WSL USB Manager", err);
+    } else {
+        nwg::modal_error_message(parent, title, err);
+    }
+}
+
 /// Shortens `s` to at most `max_len` characters by replacing its middle with "...". Counts characters, not bytes, so a
 /// non-ASCII device name or status line never splits inside a character.
 pub fn ellipsize_middle(s: &'_ str, max_len: usize) -> Cow<'_, str> {

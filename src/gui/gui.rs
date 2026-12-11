@@ -86,7 +86,7 @@ pub fn show_multiple_instance_warning() {
 pub fn show_usbipd_not_found_error() {
     nwg::message(&nwg::MessageParams {
         title: "WSL USB Manager: USBIPD Not Found",
-        content: "USBIPD was not found, please make sure that it is installed and available in the system PATH.",
+        content: "USBIPD was not found under Program Files (usbipd-win\\usbipd.exe). Please install usbipd-win with its installer.",
         buttons: nwg::MessageButtons::Ok,
         icons: nwg::MessageIcons::Error,
     });

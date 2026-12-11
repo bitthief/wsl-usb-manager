@@ -114,7 +114,10 @@ impl AutoAttachTab {
 
         // Update buttons
         self.button_delete.set_enabled(info.is_some());
-        let bitmap = if info.is_some_and(|p| matches!(p.profile, Profile::Port { .. })) {
+        // Removing a port profile removes its usbipd policy, which prompts unless the tool is elevated
+        let bitmap = if !crate::win_utils::is_elevated()
+            && info.is_some_and(|p| matches!(p.profile, Profile::Port { .. }))
+        {
             Some(&RESOURCES.shield_bitmap)
         } else {
             None
@@ -181,7 +184,7 @@ impl AutoAttachTab {
         };
 
         if let Err(err) = result {
-            nwg::modal_error_message(window, "WSL USB Manager: Command Error", &err);
+            crate::gui::helpers::show_command_error(window, "WSL USB Manager: Command Error", &err);
         }
 
         self.refresh();

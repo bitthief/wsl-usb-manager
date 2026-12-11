@@ -184,12 +184,26 @@ impl AutoAttacher {
         // Binds the device as a (wanted) side effect
         usbipd::policy_add(bus_id)?;
 
-        // Cleanup the added policy if auto-attach fails
-        self.activate_profile(new_profile)
-            .inspect(|_| self.persist_profiles())
-            .inspect_err(|_| {
-                let _ = usbipd::policy_remove(bus_id);
-            })
+        // Cleanup the added policy if auto-attach fails; a cleanup that fails (or a cancelled prompt) is reported
+        match self.activate_profile(new_profile) {
+            Ok(()) => {
+                self.persist_profiles();
+                Ok(())
+            }
+            Err(err) => match usbipd::policy_remove(bus_id) {
+                Ok(()) => Err(err),
+                Err(cleanup) => Err(leftover_policy_message(
+                    &err,
+                    &cleanup,
+                    bus_id,
+                    usbipd::policy_guid_for_bus(
+                        usbipd::policy_list().iter().map(String::as_str),
+                        bus_id,
+                    )
+                    .as_deref(),
+                )),
+            },
+        }
     }
 
     pub fn activate_profile(&mut self, profile: Profile) -> Result<(), String> {
@@ -347,5 +361,44 @@ impl AutoAttacher {
         };
 
         let _ = file.write_all(serialized.as_bytes());
+    }
+}
+
+/// The error shown when auto-attach by port failed and removing the AutoBind policy it added failed too: the policy
+/// is still in usbipd and is named, so it can be removed by hand.
+fn leftover_policy_message(err: &str, cleanup: &str, bus_id: &str, guid: Option<&str>) -> String {
+    let named = match guid {
+        Some(g) => format!("the AutoBind policy {} for bus {}", g, bus_id),
+        None => format!("the AutoBind policy for bus {}", bus_id),
+    };
+    let remove = match guid {
+        Some(g) => format!("usbipd policy remove --guid {}", g),
+        None => "usbipd policy list, then usbipd policy remove --guid <guid>".to_string(),
+    };
+    format!(
+        "{}\n\nRemoving {} failed ({}), so it is still in place. Remove it in an administrator terminal: {}",
+        err, named, cleanup, remove
+    )
+}
+
+#[cfg(test)]
+mod leftover_tests {
+    use super::leftover_policy_message;
+
+    #[test]
+    fn leftover_policy_is_named() {
+        let g = "0123abcd-89ef-4a5b-8c7d-0123456789ab";
+        let m = leftover_policy_message(
+            "attach failed",
+            crate::usbipd::UAC_CANCELLED,
+            "1-4",
+            Some(g),
+        );
+        assert!(m.starts_with("attach failed"));
+        assert!(m.contains(&format!("the AutoBind policy {} for bus 1-4", g)));
+        assert!(m.contains(&format!("usbipd policy remove --guid {}", g)));
+        assert!(m.contains("still in place"));
+        let m = leftover_policy_message("x", "y", "2-1", None);
+        assert!(m.contains("the AutoBind policy for bus 2-1") && m.contains("usbipd policy list"));
     }
 }

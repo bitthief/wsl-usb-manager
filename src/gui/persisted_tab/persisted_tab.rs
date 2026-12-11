@@ -11,8 +11,9 @@ use windows_sys::Win32::UI::Controls::LVSCW_AUTOSIZE_USEHEADER;
 
 use super::persisted_info::PersistedInfo;
 use crate::gui::RESOURCES;
-use crate::gui::{main_window::GuiTab, nwg_ext::MenuItemEx};
+use crate::gui::{helpers, main_window::GuiTab, nwg_ext::MenuItemEx};
 use crate::usbipd::{self, UsbDevice};
+use crate::{menu_state, win_utils};
 
 const PADDING_LEFT: Rect<D> = Rect {
     start: D::Points(8.0),
@@ -83,11 +84,8 @@ impl PersistedTab {
         let devices = self.persisted_devices.borrow();
         let device = self.list_view.selected_item().and_then(|i| devices.get(i));
 
-        if device.is_some() {
-            self.delete_button.set_enabled(true);
-        } else {
-            self.delete_button.set_enabled(false);
-        }
+        let delete = menu_state::persisted_delete(win_utils::is_elevated(), device.is_some());
+        self.delete_button.set_enabled(delete.enabled);
 
         self.persisted_info.update(device);
     }
@@ -144,7 +142,7 @@ impl PersistedTab {
         };
 
         if let Err(err) = result {
-            nwg::modal_error_message(window, "WSL USB Manager: Command Error", &err);
+            helpers::show_command_error(window, "WSL USB Manager: Command Error", &err);
         }
 
         self.refresh();
@@ -170,9 +168,12 @@ impl GuiTab for PersistedTab {
     fn init(&self, window: &Rc<nwg::Window>) {
         self.window.set(window.handle);
 
-        self.delete_button
-            .set_bitmap(Some(&RESOURCES.shield_bitmap));
-        self.menu_delete.set_bitmap(Some(&RESOURCES.shield_bitmap));
+        // Delete unbinds, which prompts for administrator rights unless the tool is elevated
+        if menu_state::persisted_delete(win_utils::is_elevated(), true).shield {
+            self.delete_button
+                .set_bitmap(Some(&RESOURCES.shield_bitmap));
+            self.menu_delete.set_bitmap(Some(&RESOURCES.shield_bitmap));
+        }
 
         self.init_list();
         self.refresh();

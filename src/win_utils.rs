@@ -6,9 +6,12 @@ use std::os::windows::io::RawHandle;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+};
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects,
+    CreateEventW, INFINITE, OpenProcessToken, SetEvent, WaitForMultipleObjects,
 };
 use windows_sys::Win32::{
     Devices::{
@@ -52,11 +55,39 @@ pub fn acquire_single_instance_lock() -> bool {
     true
 }
 
+/// Whether this process runs elevated (a full administrator token, High integrity). Read once and cached: a tray
+/// started from the Startup folder runs at Medium integrity and stays so. A failed read counts as not elevated, so the
+/// tool asks UAC instead of failing silently.
+pub fn is_elevated() -> bool {
+    static ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ELEVATED.get_or_init(|| unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevation: TOKEN_ELEVATION = zeroed();
+        let mut len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            &mut elevation as *mut _ as *mut _,
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        ok != 0 && elevation.TokenIsElevated != 0
+    })
+}
+
 /// Retrieves the last error message from the system.
 pub fn get_last_error_string() -> String {
+    format_error(unsafe { GetLastError() })
+}
+
+/// The system's message for a Win32 error code.
+pub fn format_error(error_code: u32) -> String {
     let mut buffer = [0u16; 256];
 
-    let error_code = unsafe { GetLastError() };
     let msg_slice = unsafe {
         let len = FormatMessageW(
             FORMAT_MESSAGE_FROM_SYSTEM,

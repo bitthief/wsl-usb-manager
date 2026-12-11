@@ -4,6 +4,7 @@
 mod args;
 mod auto_attacher;
 mod gui;
+mod menu_state;
 mod owner;
 mod usbipd;
 mod win_utils;

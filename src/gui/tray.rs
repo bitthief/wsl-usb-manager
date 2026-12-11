@@ -14,7 +14,7 @@ use crate::{
         RESOURCES, helpers,
         main_window::{MainWindow, MainWindowUi},
     },
-    owner,
+    menu_state, owner,
     usbipd::{self, UsbDevice},
 };
 
@@ -103,11 +103,13 @@ impl Tray {
             } else {
                 description.to_string()
             };
+            // Enabled at Medium integrity too: attach and detach of a bound device need no rights (menu_state.rs)
+            let item = menu_state::tray_device_item(managed);
             let menu_item = self
                 .new_menu_item(
                     menu_tray.handle,
                     &description,
-                    managed,
+                    !item.enabled,
                     device.is_attached(),
                 )
                 .unwrap();
@@ -139,13 +141,10 @@ impl Tray {
             };
             for choice in owner::choices(&clients) {
                 let checked = requested.checked() == Some(choice.name.as_str());
+                // The owner file is written without elevation: a choice with a route is enabled at Medium integrity
+                let state = menu_state::owner_choice_item(choice.selectable);
                 let item = self
-                    .new_menu_item(
-                        owner_menu.handle,
-                        &choice.label,
-                        !choice.selectable,
-                        checked,
-                    )
+                    .new_menu_item(owner_menu.handle, &choice.label, !state.enabled, checked)
                     .unwrap();
                 owner_items.push((item, choice.name));
             }
@@ -247,12 +246,16 @@ impl Tray {
                     };
 
                     if device.is_attached() {
-                        // Silently ignore errors here as the device may have been unplugged
-                        device.detach().ok();
+                        // Other errors are ignored as the device may have been unplugged; a cancelled UAC prompt is said
+                        if let Err(err) = device.detach()
+                            && usbipd::is_cancelled(&err)
+                        {
+                            helpers::show_command_error(rc_self.window.handle, "", &err);
+                        }
                     } else {
                         // TODO: this currently blocks the UI
                         device.attach().unwrap_or_else(|err| {
-                            nwg::modal_error_message(
+                            helpers::show_command_error(
                                 rc_self.window.handle,
                                 "WSL USB Manager: Command Error",
                                 &err,
