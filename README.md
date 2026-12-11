@@ -49,6 +49,11 @@ While `--owner-dir` is given, devices of that vendor (`--owner-vid`, default `10
 bind, unbind, attach, detach and auto-attach are disabled for them, and auto-attach by port is off (it would take the
 device when plugged into that port). Without `--owner-dir` the tool behaves as upstream.
 
+Unelevated (Medium integrity, as from a Startup shortcut) nothing is greyed out for that reason: the Owner choices write
+the owner file without elevation, and bind, unbind and attaching an unbound device run one elevated `usbipd` call each
+(a UAC prompt, marked with the shield) while the tray stays unelevated; attach and detach of a bound device need no prompt.
+Cancelling the prompt changes nothing. Started elevated, the tool runs `usbipd` directly, as before.
+
 ## Installation
 
 > [!IMPORTANT]  

@@ -14,11 +14,42 @@ use windows_sys::Win32::UI::Controls::LVSCW_AUTOSIZE_USEHEADER;
 
 use super::device_info::DeviceInfo;
 use crate::gui::{
-    RESOURCES, connected_tab::auto_attach::AutoAttachWindowUi, main_window::GuiTab,
+    RESOURCES, connected_tab::auto_attach::AutoAttachWindowUi, helpers, main_window::GuiTab,
     nwg_ext::MenuItemEx,
 };
+use crate::menu_state::{self, DeviceFacts, Item};
 use crate::usbipd::{self, UsbDevice, UsbipState};
+use crate::win_utils;
 use crate::{auto_attacher::AutoAttacher, gui::connected_tab::auto_attach::AutoAttachWindow};
+
+/// The facts menu_state decides on, for one device.
+fn facts(device: &UsbDevice) -> DeviceFacts {
+    DeviceFacts {
+        bound: device.is_bound(),
+        attached: device.is_attached(),
+        managed: crate::owner::is_managed(device.instance_id.as_deref()),
+    }
+}
+
+/// Enables a button and shows the UAC shield on it when its action will prompt.
+fn apply_button(button: &nwg::Button, item: Item) {
+    button.set_enabled(item.enabled);
+    if item.shield {
+        button.set_bitmap(Some(&RESOURCES.shield_bitmap));
+    } else {
+        button.set_bitmap(None);
+    }
+}
+
+/// Enables a menu item and shows the UAC shield on it when its action will prompt.
+fn apply_menu_item(menu_item: &nwg::MenuItem, item: Item) {
+    menu_item.set_enabled(item.enabled);
+    if item.shield {
+        menu_item.set_bitmap(Some(&RESOURCES.shield_bitmap));
+    } else {
+        menu_item.set_bitmap(None);
+    }
+}
 
 const PADDING_LEFT: Rect<D> = Rect {
     start: D::Points(8.0),
@@ -127,42 +158,17 @@ impl ConnectedTab {
 
         self.device_info.update(device);
 
-        // Update buttons
-        if let Some(device) = device {
-            if device.is_bound() {
-                self.bind_unbind_button.set_text("Unbind");
-                self.auto_attach_button.set_enabled(true);
-
-                // Attaching a bound device doesn't require admin privileges, hide the UAC shield icon
-                self.attach_detach_button.set_bitmap(None);
-            } else {
-                self.bind_unbind_button.set_text("Bind");
-
-                // Attaching an unbound device requires admin privileges, show the UAC shield icon
-                self.attach_detach_button
-                    .set_bitmap(Some(&RESOURCES.shield_bitmap));
-            }
-
-            if device.is_attached() {
-                self.attach_detach_button.set_text("Detach");
-            } else {
-                self.attach_detach_button.set_text("Attach");
-            }
-
-            // A device that an owner engine hands out is not this tool's to bind or attach (owner.rs)
-            let free = !crate::owner::is_managed(device.instance_id.as_deref());
-            self.auto_attach_button.set_enabled(free);
-            self.bind_unbind_button.set_enabled(free);
-            self.attach_detach_button.set_enabled(free);
-        } else {
-            self.attach_detach_button.set_text("Attach");
-            self.bind_unbind_button.set_text("Bind");
-            self.attach_detach_button.set_bitmap(None);
-
-            self.auto_attach_button.set_enabled(false);
-            self.bind_unbind_button.set_enabled(false);
-            self.attach_detach_button.set_enabled(false);
-        }
+        // Update buttons: enabled and shield from menu_state, never disabled for running unelevated
+        let actions = menu_state::device_actions(win_utils::is_elevated(), device.map(facts));
+        let bound = device.is_some_and(|d| d.is_bound());
+        let attached = device.is_some_and(|d| d.is_attached());
+        self.bind_unbind_button
+            .set_text(if bound { "Unbind" } else { "Bind" });
+        self.attach_detach_button
+            .set_text(if attached { "Detach" } else { "Attach" });
+        apply_button(&self.bind_unbind_button, actions.bind_unbind);
+        apply_button(&self.attach_detach_button, actions.attach_detach);
+        apply_button(&self.auto_attach_button, actions.auto_attach);
     }
 
     fn show_menu(&self) {
@@ -173,25 +179,12 @@ impl ConnectedTab {
         let devices = self.connected_devices.borrow();
         let device = devices.get(selected_index).unwrap();
 
-        let free = !crate::owner::is_managed(device.instance_id.as_deref());
-        let is_attached = device.is_attached();
-        self.menu_attach.set_enabled(free && !is_attached);
-        self.menu_detach.set_enabled(free && is_attached);
-
-        let is_bound = device.is_bound();
-        self.menu_bind.set_enabled(free && !is_bound);
-        self.menu_bind_force.set_enabled(free && !is_bound);
-        self.menu_unbind.set_enabled(free && is_bound);
-
-        // Show the UAC shield icon on menu items that require admin privileges
-        let bitmap = if !is_bound {
-            // Attaching an unbound device requires admin privileges, show the UAC shield icon
-            Some(&RESOURCES.shield_bitmap)
-        } else {
-            // Attaching a bound device doesn't require admin privileges, hide the UAC shield icon
-            None
-        };
-        self.menu_attach.set_bitmap(bitmap);
+        let actions = menu_state::device_actions(win_utils::is_elevated(), Some(facts(device)));
+        apply_menu_item(&self.menu_attach, actions.attach);
+        apply_menu_item(&self.menu_detach, actions.detach);
+        apply_menu_item(&self.menu_bind, actions.bind);
+        apply_menu_item(&self.menu_bind_force, actions.bind_force);
+        apply_menu_item(&self.menu_unbind, actions.unbind);
 
         let (x, y) = nwg::GlobalCursor::position();
         // Disable menu animations because they cause incorrect rendering of the bitmaps
@@ -230,7 +223,7 @@ impl ConnectedTab {
     fn detach_device(&self) {
         self.run_command(|device| {
             device.detach()?;
-            device.wait(|d| d.is_some_and(|d| d.is_attached()))
+            device.wait(|d| d.is_some_and(|d| !d.is_attached()))
         });
     }
 
@@ -345,7 +338,7 @@ impl ConnectedTab {
         };
 
         if let Err(err) = result {
-            nwg::modal_error_message(window, "WSL USB Manager: Command Error", &err);
+            helpers::show_command_error(window, "WSL USB Manager: Command Error", &err);
         }
 
         self.refresh();
@@ -370,14 +363,6 @@ impl ConnectedTab {
 impl GuiTab for ConnectedTab {
     fn init(&self, window: &Rc<nwg::Window>) {
         *self.window.borrow_mut() = Rc::clone(window);
-
-        // Set the UAC shield icon for menu items and buttons that always require admin privileges
-        self.menu_bind.set_bitmap(Some(&RESOURCES.shield_bitmap));
-        self.menu_bind_force
-            .set_bitmap(Some(&RESOURCES.shield_bitmap));
-        self.menu_unbind.set_bitmap(Some(&RESOURCES.shield_bitmap));
-        self.bind_unbind_button
-            .set_bitmap(Some(&RESOURCES.shield_bitmap));
 
         self.init_list();
         self.refresh();

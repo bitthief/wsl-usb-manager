@@ -84,7 +84,10 @@ impl AutoAttachWindow {
         self.port_button
             .set_enabled(crate::owner::config().is_none());
 
-        if !self.device.is_bound() || mode == Some(AutoAttachMode::Port) {
+        // Binding or adding a port policy prompts for administrator rights unless the tool is elevated
+        if !crate::win_utils::is_elevated()
+            && (!self.device.is_bound() || mode == Some(AutoAttachMode::Port))
+        {
             self.ok_button.set_bitmap(Some(&RESOURCES.shield_bitmap));
         } else {
             self.ok_button.set_bitmap(None);
@@ -113,7 +116,7 @@ impl AutoAttachWindow {
                     // If the device isn't bound, bind it before adding the profile
                     if !self.device.is_bound() {
                         self.device.bind(false)?;
-                        self.device.wait(|d| d.is_some_and(|d| !d.is_bound()))?;
+                        self.device.wait(|d| d.is_some_and(|d| d.is_bound()))?;
                     }
                     self.auto_attacher.borrow_mut().add_device(&self.device)
                 }
@@ -127,7 +130,7 @@ impl AutoAttachWindow {
                 self.close();
             }
             Err(e) => {
-                nwg::modal_error_message(
+                crate::gui::helpers::show_command_error(
                     self.window.handle,
                     "WSL USB Manager: Auto Attach Error",
                     &e,
